@@ -23,6 +23,30 @@ fail() {
   exit 1
 }
 
+persist_uv_on_path() {
+  local uv_bin uvx_bin
+  uv_bin="$(command -v uv)"
+  uvx_bin="$(command -v uvx || true)"
+
+  # A child shell cannot change the caller's PATH. Put uv on the default PATH
+  # when possible so later `uv run` commands work in the same WSL session.
+  if [ -x /usr/local/bin/uv ] && [ "$(readlink -f /usr/local/bin/uv)" = "$(readlink -f "$uv_bin")" ]; then
+    return
+  fi
+
+  if sudo -n true >/dev/null 2>&1; then
+    sudo ln -sf "$uv_bin" /usr/local/bin/uv
+    if [ -n "$uvx_bin" ]; then
+      sudo ln -sf "$uvx_bin" /usr/local/bin/uvx
+    fi
+    log "Linked uv into /usr/local/bin"
+    return
+  fi
+
+  log "uv is installed at ${uv_bin}"
+  log "If this shell cannot find uv, run: export PATH=\"\$HOME/.local/bin:\$PATH\""
+}
+
 install_uv() {
   log "Installing uv ${UV_VERSION}"
   command -v curl >/dev/null 2>&1 || fail "curl is required to install uv"
@@ -59,6 +83,7 @@ install_system_gis
 if ! command -v uv >/dev/null 2>&1; then
   install_uv
 fi
+persist_uv_on_path
 
 log "Using $(uv --version)"
 if uv python find "${PYTHON_VERSION}" >/dev/null 2>&1; then
@@ -103,4 +128,8 @@ if projected.crs is None or projected.crs.to_epsg() != 2274:
 print("GIS smoke check passed")
 PY
 
-log "Setup complete. Activate with: source .venv/bin/activate"
+log "Setup complete."
+if ! env -i HOME="${HOME}" PATH="/usr/local/bin:/usr/bin:/bin" bash -lc 'command -v uv' >/dev/null 2>&1; then
+  log "If this shell cannot find uv, run: export PATH=\"\$HOME/.local/bin:\$PATH\""
+fi
+log "Then run: uv run ruff check . && uv run pytest"

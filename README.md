@@ -67,7 +67,7 @@ Use this path on the Windows PC. Keep the clone inside the WSL filesystem.
 4. When the editor opens, run **Dev Containers: Reopen in Container**.
 5. Wait for the image build and `scripts/setup.sh`. The integrated terminal then uses the container environment.
 
-To work in WSL without the container, install the GIS packages listed in `.devcontainer/Dockerfile`, then run `bash scripts/setup.sh` from the repository root.
+To work in WSL without the container, install the GIS packages listed in `.devcontainer/Dockerfile`, then run `bash scripts/setup.sh` from the repository root. If that shell cannot find `uv` afterward, run `export PATH="$HOME/.local/bin:$PATH"`.
 
 ## Secrets
 
@@ -82,9 +82,10 @@ Never commit `.env`, tokens, passwords, or certificates.
 
 ## Local Checks
 
-After setup:
+After setup, confirm `uv` is available. In a fresh WSL shell, add the installer directory when needed:
 
 ```sh
+command -v uv >/dev/null || export PATH="$HOME/.local/bin:$PATH"
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest
