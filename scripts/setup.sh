@@ -23,6 +23,20 @@ fail() {
   exit 1
 }
 
+link_into_usr_local_bin() {
+  local source_bin="$1"
+  local dest_bin="$2"
+
+  if [ -e "$dest_bin" ] && [ "$(readlink -f "$dest_bin")" = "$(readlink -f "$source_bin")" ]; then
+    return
+  fi
+  # GNU ln refuses to replace a file with a link to itself.
+  if [ "$source_bin" = "$dest_bin" ]; then
+    return
+  fi
+  sudo ln -sfn "$source_bin" "$dest_bin"
+}
+
 persist_uv_on_path() {
   local uv_bin uvx_bin
   uv_bin="$(command -v uv)"
@@ -30,16 +44,14 @@ persist_uv_on_path() {
 
   # A child shell cannot change the caller's PATH. Put uv on the default PATH
   # when possible so later `uv run` commands work in the same WSL session.
-  if [ -x /usr/local/bin/uv ] && [ "$(readlink -f /usr/local/bin/uv)" = "$(readlink -f "$uv_bin")" ]; then
-    return
-  fi
-
   if sudo -n true >/dev/null 2>&1; then
-    sudo ln -sf "$uv_bin" /usr/local/bin/uv
+    link_into_usr_local_bin "$uv_bin" /usr/local/bin/uv
     if [ -n "$uvx_bin" ]; then
-      sudo ln -sf "$uvx_bin" /usr/local/bin/uvx
+      link_into_usr_local_bin "$uvx_bin" /usr/local/bin/uvx
     fi
-    log "Linked uv into /usr/local/bin"
+    if [ -x /usr/local/bin/uv ]; then
+      log "uv is available at /usr/local/bin/uv"
+    fi
     return
   fi
 
@@ -129,7 +141,7 @@ print("GIS smoke check passed")
 PY
 
 log "Setup complete."
-if ! env -i HOME="${HOME}" PATH="/usr/local/bin:/usr/bin:/bin" bash -lc 'command -v uv' >/dev/null 2>&1; then
+if [ ! -x /usr/local/bin/uv ]; then
   log "If this shell cannot find uv, run: export PATH=\"\$HOME/.local/bin:\$PATH\""
 fi
 log "Then run: uv run ruff check . && uv run pytest"
